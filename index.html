@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="A silver fir, drifting snow and a clockwork nutcracker. Tap the star to turn the lights on or off.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Silver Christmas</title>
+  <link rel="icon" href="assets/frost.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fir.webp" as="image">
+  <link rel="preload" href="assets/figure.webp" as="image">
+  <link rel="preload" href="assets/numerals.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="night.css">
+  <script src="art.js" defer></script>
+  <script src="scene.js" defer></script>
+</head>
+<body>
+  <main id="night" aria-label="Silver Christmas" aria-describedby="guide">
+    <p id="guide" hidden>Tap the star, soldier or presents. Tap the clock to hide or reveal it. Hold the background for fullscreen. Space pauses or resumes the animation.</p>
+    <img id="fir" width="1086" height="1252" alt="A silver fir hung with crystal pendants and crowned with a three-pointed star" src="assets/fir.webp" draggable="false">
+    <img id="figure" width="420" height="520" src="assets/figure.webp" alt="" hidden>
+    <canvas id="painting" aria-hidden="true"></canvas>
+    <button id="clock" aria-label="Show clock" aria-pressed="true">
+      <time id="local"><span id="digits"></span><span id="day"></span></time>
+    </button>
+    <button id="emblem" aria-label="Tree lights" aria-pressed="true"></button>
+    <button id="soldier" aria-label="Wake the nutcracker"></button>
+    <button id="gifts" aria-label="Open the present"></button>
+    <div id="notice" role="status"></div>
+    <noscript>Enable JavaScript for the clock and animations.</noscript>
+  </main>
+</body>
+</html>
