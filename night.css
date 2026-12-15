@@ -22,6 +22,8 @@ main {
   position: fixed;
   left: 0;
   top: 0;
+  padding: env(safe-area-inset-top,0px) env(safe-area-inset-right,0px)
+           env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
@@ -56,6 +58,22 @@ button {
 button:focus { outline: none; }
 button:focus-visible { outline: 1px solid #d9e3eb; outline-offset: 2px; }
 #emblem { border-radius: 50%; }
+.fitted #fir {
+  -webkit-clip-path: inset(11.59% 0 0 0);
+  clip-path: inset(11.59% 0 0 0);
+}
+#badge {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%,-50%);
+  pointer-events: none;
+  object-fit: contain;
+}
+.fitted #badge { display: block; }
+#emblem[aria-pressed=false] #badge { opacity: .77; }
+#emblem:active #badge { opacity: 1; }
 #clock {
   white-space: nowrap;
   text-align: center;
@@ -79,8 +97,8 @@ button:focus-visible { outline: 1px solid #d9e3eb; outline-offset: 2px; }
 #digits {
   font: normal 400 1em/1 Silver, Georgia, serif;
   font-feature-settings: "lnum" 1,"tnum" 1;
-  letter-spacing: .033em;
-  text-indent: .033em;
+  letter-spacing: .047em;
+  text-indent: .047em;
   color: #e8eaed;
   font-variant-numeric: lining-nums tabular-nums;
 }
@@ -93,9 +111,9 @@ button:focus-visible { outline: 1px solid #d9e3eb; outline-offset: 2px; }
   }
 }
 #day {
-  font: 400 .225em/1.16 Frost, Arial, sans-serif;
-  letter-spacing: .47em;
-  text-indent: .47em;
+  font: 400 .217em/1.16 Frost, Arial, sans-serif;
+  letter-spacing: .49em;
+  text-indent: .49em;
   margin-top: .46em;
   color: #e1e3e9;
   word-spacing: .4em;

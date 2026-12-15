@@ -112,7 +112,14 @@ function assembleTree(art){
     }g.restore()
  }
  return function drawTree(g,t){
-   let p=rhythm(t);g.drawImage(art,0,196);
+   let p=rhythm(t);
+   // Leave out the old raster emblem entirely. Attach the new roundel to the fir.
+   g.drawImage(art,0,145,1086,1107,0,341,1086,1107);
+   // Feather the cut at the very top, preserving the snowy leader below it.
+   g.fillStyle=grad(g,0,340,0,349,['#000','#0005','#0000']);
+   g.fillRect(0,340,1086,10);
+   g.fillStyle=grad(g,540.7,0,547.3,0,['#49515a','#d5dfe8','#fff','#808a93','#c6d0d7']);
+   g.fillRect(540.7,331,6.6,13);
    for(let b of pivotBranches)b(g,t);
    g.save();let dim=g.createLinearGradient(0,202,0,1448);dim.addColorStop(0,"rgba(0,0,0,0)");
    for(let i=1;i<=34;i++){let v=i/34,y=202+1246*v;dim.addColorStop(v,'rgba(0,0,0,'+((.41-.382*light(y,t))*ease(190,310,y))+')')}
@@ -120,17 +127,17 @@ function assembleTree(art){
    shimmer(g,t);
    let hue=gauss((winter.sinceLight-.19)/.31),halo=light(294,t);
    g.save();g.globalCompositeOperation='lighter';
-   mark(g,ice,544,289,235,.074*halo+.46*hue);
-   mark(g,soft,544,290,119,.28*hue,113);
-   mark(g,star,544,250,56+hue*155,.23+.17*sin(p*5)+hue*.83);
-   mark(g,soft,544,250,75+hue*258,.71*hue+.14*halo,6);
-   mark(g,pearl,544,292,59,hue*.61);
+   mark(g,ice,544,284,217,.075*halo+.19*hue);
+   mark(g,soft,544,284,149,.13*hue);
+   mark(g,star,544,234.5,62+hue*62,.39+.12*sin(p*5)+hue*.34);
+   mark(g,soft,544,234.5,86+hue*159,.46*hue+.16*halo,5);
+   mark(g,star,544,333.5,28,.37*halo);
    let orbit=ease(0,1.22,winter.sinceLight);
    for(let i=0;i<2;i++){
      let q=orbit*2*pi;
-     let a=sin(q)*41.3*(i?-1:1),b=-cos(q)*41.3;
+     let a=sin(q)*49.5*(i?-1:1),b=-cos(q)*49.5;
      let level=sin(orbit*pi);
-     mark(g,star,544+a,291+b,31+37*level,.85*level);
+     mark(g,star,544+a,284+b,28+27*level,.68*level);
    }
    
    let move=winter.lit ? (winter.charge-.11)*1090+245 : -10;
@@ -382,8 +389,8 @@ function makeSnow() {
     g.save();
     g.globalCompositeOperation = 'lighter';
     const gust = breeze(time-.35);
-    const density = min(1,level*min(1.13,.65+width/height*.47));
-    const unit = min(width,height)/934;
+    const density = min(.57,level*min(1.05,.74+width/height*.35));
+    const unit = min(width,height*.89)/934;
     for (let flake of drifts) {
       let d=flake.depth;
       if ((d>.62)!==front) continue;
@@ -399,9 +406,9 @@ function makeSnow() {
       const y=flake.y*height;
       const keepClear=clamp(Math.hypot((x-clock.x)/clock.w,(y-clock.y)/clock.h));
       const a=ease(flake.weight-.074,flake.weight+.022,density)*ease(0,.085,level);
-      const opacity=a*flake.opacity*(.84+.16*wobble)*win(0,.07,.88,.96,flake.y)*(.09+.91*keepClear*keepClear);
+      const opacity=a*flake.opacity*(.84+.16*wobble)*win(0,.07,.88,.96,flake.y)*(.028+.972*keepClear*keepClear);
       const blurred=d>.939;
-      const size=max(1.36,flake.size*unit*(blurred?3.41:1.63));
+      const size=max(1.40,flake.size*unit*(blurred?3.41:1.63));
       mark(g,blurred||d<.24?soft:crystal,x,y,size,opacity*(blurred?.38:d>.32?.85:.62),size*(blurred?1:1.15));
     }
     g.restore();

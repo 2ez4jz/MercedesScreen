@@ -6,7 +6,7 @@
   const soldier = byId('soldier'), gifts = byId('gifts'), notice = byId('notice');
   const tree = byId('fir'), figure = byId('figure'), canvas = byId('painting');
   const pen = canvas.getContext('2d', {alpha:false});
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const reduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : {matches:false};
   const {min, max, abs, random} = Math;
   const between = (a,b) => a+(b-a)*random();
   const smooth = x => x*x*(3-2*x);
@@ -15,7 +15,7 @@
   const pad = n => (n<10?'0':'') + n;
   let timer, sunset, announceTimer, cursorTimer, chime;
   let layout, paint, lastOffset, paused = reduced.matches, visibleClock = true;
-  let request = 0, last = 0, due = 0, frameMs = 1000/30;
+  let request = 0, last = 0, due = 0, frameMs = 1000/24;
   let lag = 0;
   const state = {
     time:0, dt:0, level:.11, frost:0, mode:'rest', poseTime:0, touch:'', touchAge:60
@@ -47,51 +47,90 @@
     if (w) el.style.width = w+'px';
     if (h) el.style.height = h+'px';
   }
+  // Keep the gift / figure boundary between the ribbon and the left cuff,
+  // even when enlarging their invisible hit areas on a small head unit.
   function placeFigure(offset) {
     if (offset===lastOffset) return;
     lastOffset=offset;
-    const {px,py,k}=layout;
-    const right=px+max(0,offset*k);
-    const guardWidth=max(46,199*k);
-    const boundary=px-guardWidth*.5;
-    const giftWidth=max(48, boundary-(px-351*k));
-    setBox(gifts,boundary-giftWidth/2,py-k*111,giftWidth,max(48,275*k));
-    setBox(soldier,(px+right)/2,py-k*228,guardWidth+right-px,max(58,k*514));
+    const {px,py,k,w,h}=layout;
+    const tap=min(62,h*.145,w*.16);
+    const boundary=px-max(tap*.34,70*k);
+    const boxWidth=max(tap,boundary-px+379*k);
+    const guardWidth=max(tap,px-boundary+(153+max(0,offset))*k);
+    const ground=min(h-h*.045,py+max(tap*.12,32*k));
+    const boxHeight=max(tap,ground-py+262*k);
+    const guardHeight=max(tap,ground-py+498*k);
+    setBox(gifts,boundary-boxWidth/2,ground-boxHeight/2,boxWidth,boxHeight);
+    setBox(soldier,boundary+guardWidth/2,ground-guardHeight/2,guardWidth,guardHeight);
   }
+
+  // Use the browser's content rectangle, not the physical panel resolution.
+  // On a portrait centre display the system controls can make the window
+  // almost square. Keep one centreline even as those controls appear.
+  const badge=byId('badge');
+  const viewport=window.visualViewport;
+  let measureRequest=0, pixelBudget=1540000;
   function measure() {
+    measureRequest=0;
+    const unzoomed=viewport && Math.abs(viewport.scale-1)<.02;
+    if (unzoomed) {
+      scene.style.width=Math.round(viewport.width)+'px';
+      scene.style.height=Math.round(viewport.height)+'px';
+      scene.style.left=Math.round(viewport.offsetLeft)+'px';
+      scene.style.top=Math.round(viewport.offsetTop)+'px';
+    }
     const w=scene.clientWidth, h=scene.clientHeight;
     if (!w||!h) return;
-    const wide=w/h>=1.20;
-    const density=min(2.65,window.devicePixelRatio||1,Math.sqrt(2080000/(w*h)));
-    const scale=wide?min(h/1290,w/1590):min(w/939,h/1448);
-    const spare=h-1448*scale;
-    const center=wide ? w*.693 : w*.5;
-    const x=center-543*scale, y=wide ? spare : .63*spare;
-    const font=wide ? min(w*.106,h*.177) : min(w*.154,h*.0735);
-    const cx=wide ? w*.249 : w*.5;
-    const cy=wide ? h*.47 : h*.074+max(0,spare)*.208;
-    // A small increase in relative figure size keeps the hat and hands readable on phones.
-    const k=scale*(scale<.52?.454:.396);
-    layout={w,h,x,y,scale,k,px:x+494*scale,py:y+1331*scale,
-      clock:{x:cx,y:cy,w:font*2.16,h:font*1.02}};
-    canvas.width=Math.round(w*density);
-    canvas.height=Math.round(h*density);
+    const safe=window.getComputedStyle ? window.getComputedStyle(scene) : {};
+    const inset=side=>parseFloat(safe['padding'+side])||0;
+    const left=inset('Left'), top=inset('Top');
+    const width=w-left-inset('Right'), height=h-top-inset('Bottom');
+    if (width<1 || height<1) return;
+    const dpr=window.devicePixelRatio||1;
+    const density=min(2.5,dpr,Math.sqrt(pixelBudget/(w*h)));
+    const short=height<560;
+    const upper=short?.239:.216;
+    const base=.901;
+    const span=(base-upper)*height;
+    const scale=min(width/956,span/(1331-284));
+    const extra=max(0,span-(1331-284)*scale);
+    const cx=left+width*.5;
+    const cy=top+height*(short?.098:.088)+extra*.183;
+    const font=min(width*.159,height*.083);
+    const starY=top+height*upper+extra*.58;
+    const x=cx-544*scale, y=starY-284*scale;
+    const k=scale*(scale<.43?.493:.465);
+    layout={w,h,x,y,scale,k,px:x+493*scale,py:y+1331*scale,
+      clock:{x:cx,y:cy,w:font*2.16,h:font*1.12}};
+    const pixelsW=Math.round(w*density), pixelsH=Math.round(h*density);
+    if (canvas.width!==pixelsW || canvas.height!==pixelsH) {
+      canvas.width=pixelsW;
+      canvas.height=pixelsH;
+    }
     pen.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
     pen.imageSmoothingEnabled=true;
     pen.imageSmoothingQuality='low';
     setBox(clock,cx,cy);
     clock.style.fontSize=font+'px';
-    const hit=max(49,scale*138);
-    setBox(emblem,x+544*scale,y+291*scale,hit,hit);
+    // A square vector sits above the adaptive-resolution animation. Lowering
+    // the snow resolution never reduces the definition of the dial or star.
+    const diameter=Math.round(99*scale*dpr)/dpr;
+    const hit=min(height*.142,max(62,diameter*1.59));
+    setBox(emblem,cx,starY,hit,hit);
+    badge.style.width=badge.style.height=diameter+'px';
+    scene.classList.add('fitted');
     lastOffset=null;
     placeFigure(0);
-    // Matching still artwork during image decoding and on older browsers.
     tree.style.width=1086*scale+'px';
     tree.style.height=1252*scale+'px';
-    tree.style.left=center+'px';
+    tree.style.left=x+543*scale+'px';
     tree.style.top=y+196*scale+'px';
     tree.style.bottom='auto';
     renderStill();
+  }
+
+  function fitWindow() {
+    if (!measureRequest) measureRequest=requestAnimationFrame(measure);
   }
 
   // Weather has memory. Its strength and crosswind drift slowly toward the next front.
@@ -197,8 +236,15 @@
       animate(dt);
       placeFigure(paint(pen,layout,state));
       // Avoid trying to catch up after a slow draw on a head unit.
-      lag=dt>.06?lag+1:max(0,lag-1);
-      if (lag>10) { frameMs=50; lag=0; }
+      lag=dt>.075?lag+1:max(0,lag-1);
+      if (lag>14) {
+        frameMs=50;
+        lag=0;
+        if (pixelBudget>970000) {
+          pixelBudget=970000;
+          fitWindow();
+        }
+      }
     }
     request=requestAnimationFrame(frame);
   }
@@ -342,11 +388,18 @@
     cursorTimer=setTimeout(()=>scene.classList.add('quiet'),2800);
   }
   scene.addEventListener('mousemove',cursor);
-  window.addEventListener('resize',measure);
-  document.addEventListener('fullscreenchange',measure);
+  window.addEventListener('resize',fitWindow);
+  window.addEventListener('orientationchange',fitWindow);
+  if (viewport && viewport.addEventListener) {
+    viewport.addEventListener('resize',fitWindow);
+    viewport.addEventListener('scroll',fitWindow);
+  }
+  document.addEventListener('fullscreenchange',fitWindow);
+  document.addEventListener('webkitfullscreenchange',fitWindow);
   document.addEventListener('visibilitychange',()=>{
     release();
     updateClock();
+    if (!document.hidden) fitWindow();
     if (chime) {
       if(document.hidden) chime.suspend().catch(()=>{});
       else chime.resume().catch(()=>{});
@@ -376,7 +429,7 @@
     tree.hidden=true;
     run();
     if ('serviceWorker' in navigator && location.protocol==='https:') {
-      navigator.serviceWorker.register('./sw.js').catch(()=>{});
+      navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
     }
   }).catch(()=>{
     tree.hidden=false;
