@@ -19,7 +19,7 @@
   let lag = 0;
   const state = {
     time:0, dt:0, level:.11, frost:0, mode:'rest', poseTime:0, touch:'', touchAge:60,
-    offset:0, gait:null
+    offset:0, gait:null, motion:1
   };
   const winter = window.SilverArt && window.SilverArt.winter;
 
@@ -185,7 +185,7 @@
     crosswind(dt);
     winter.snow=max(0,min(1,winter.snow+dt*(state.level*.068-.005)));
     state.frost=max(0,min(.88,state.frost+dt*(state.level*.076-.003)));
-    if (state.mode!=='rest' || pendingTap || (origin && origin.toy)) return;
+    if (state.mode!=='rest' || queued || pendingTap || (origin && origin.toy)) return;
     if (state.frost>.44 && t>nextShake && state.level>.1) {
       begin('snow');
     } else if (t>nextIdle) {
@@ -211,6 +211,65 @@
   const taps=['wave','salute','march','peek'];
   let actionStarted=0, startFrost=0, tapIndex=0;
   let lastBreak='', visits=0, pendingTap=0;
+  // A single pending intention replaces older input. Never restart the
+  // visible clip on repeated taps or blend two copies of the figure.
+  let queued='', settle=null, rate=1, readyAt=0;
+  function play(action) {
+    if (action==='gift') walkTo(0,'gift');
+    else if (action==='walk') wander();
+    else begin(action);
+  }
+  function command(action) {
+    if (paused) {
+      if (state.mode===action && action==='gift') rest();
+      else play(action);
+      return;
+    }
+    const mode=state.mode;
+    if (mode==='rest' && state.time>=readyAt) {
+      queued='';
+      play(action);
+      return;
+    }
+    if (mode==='walk' && state.gait.arrival==='gift' && action==='gift') {
+      queued='';
+      return;
+    }
+    if (action===mode && mode!=='walk' && !settle) {
+      queued='';
+      return;
+    }
+    queued=action;
+    if (mode==='rest' || settle) return;
+    if (mode==='walk') {
+      const path=state.gait;
+      if (action==='gift' && path.to===0) {
+        path.arrival='gift';
+        queued='';
+        return;
+      }
+      // Keep the current support and landing points. Shorten the trip at
+      // a future footfall, leaving room to put both feet down and turn.
+      const q=max(0,(state.poseTime-.28)/path.pace);
+      let count=min(path.count,Math.floor(q+.78)+2);
+      const target=n=>path.from+path.stride*(n-1);
+      while(count<path.count && target(count)<-66 && target(count)>-392) count++;
+      if (count<path.count) {
+        path.arrival='watch';
+        path.count=count;
+        path.to=target(count);
+        path.duration=.56+count*path.pace;
+      }
+    } else if (mode!=='gift' && mode!=='snow' && mode!=='march') {
+      // Free upper-body gestures can lower their arms and return the
+      // head to centre while the underlying animation loses momentum.
+      settle={start:state.time,duration:(mode==='heart'||mode==='salute') ? .48 : .36};
+    }
+  }
+  function finishAction() {
+    rest();
+    readyAt=state.time+.075;
+  }
   function walkTo(destination,arrival) {
     const travel=destination-state.offset;
     if (paused || abs(travel)<12) {
@@ -247,7 +306,8 @@
     state.poseTime=t;
     if (t>=g.duration) {
       state.offset=g.to;
-      begin(g.arrival);
+      if (queued) finishAction();
+      else begin(g.arrival);
       return;
     }
     const steps=max(0,min(g.count,(t-.28)/g.pace));
@@ -259,6 +319,9 @@
   }
   function begin(mode) {
     clearTimeout(sunset);
+    state.motion=1;
+    rate=1;
+    settle=null;
     state.gait=null;
     initialGaze=winter.gaze;
     const side=swipeSide(mode);
@@ -267,6 +330,7 @@
     actionStarted=state.time;
     startFrost=state.frost;
     if (mode==='snow') nextShake=state.time+between(86,165);
+    if (mode==='gift') christmasChime();
     state.poseTime=clips[mode][paused?2:0];
     if (paused) {
       renderStill();
@@ -276,6 +340,9 @@
   function rest() {
     state.mode='rest';
     state.gait=null;
+    state.motion=1;
+    settle=null;
+    rate=1;
     nextIdle=state.time+between(9,19);
     // Let him settle after a visitor wakes him, even when snow is due.
     nextShake=max(nextShake,state.time+4);
@@ -290,10 +357,26 @@
     winter.sinceLight+=dt;
     winter.charge=winter.lit?min(1.22,winter.charge+dt*.49):max(0,winter.charge-dt*1.13);
     atmosphere(dt);
+    if (state.mode==='rest' && queued && state.time>=readyAt) {
+      const action=queued;
+      queued='';
+      play(action);
+      return;
+    }
     if (state.mode==='walk') { advanceWalk();return; }
     if (state.mode!=='rest') {
       const clip=clips[state.mode];
-      state.poseTime=clip[0]+(state.time-actionStarted)*(state.mode==='gift'?1.14:1);
+      if (settle) {
+        const progress=min(1,(state.time-settle.start)/settle.duration);
+        state.motion=1-smooth(progress);
+        winter.gaze*=state.motion;
+        if (progress>=1) { finishAction();return; }
+      }
+      // Props and footwork have contact constraints. Ease their tempo
+      // up a little if a visitor is waiting, without skipping keyframes.
+      const tempo=queued && !settle?1.24:1;
+      rate+=(tempo-rate)*(1-Math.exp(-dt*5));
+      state.poseTime+=dt*rate*state.motion*(state.mode==='gift'?1.14:1);
       const cue=state.poseTime;
       if (state.mode==='snow') {
         if (cue>10.45 && cue<12.39) {
@@ -302,7 +385,7 @@
           state.frost=max(.014,1-(cue-12.39)*2.26);
         }
       }
-      if (cue>=clip[1]) rest();
+      if (cue>=clip[1]) finishAction();
     }
   }
 
@@ -344,6 +427,9 @@
     paused=value;
     clearTimeout(sunset);
     if (paused) {
+      cancelTap();
+      queued='';
+      readyAt=0;
       winter.gust=winter.swing=swingSpeed=0;
       winter.charge=winter.lit?1.22:0;
       winter.sinceLight=100;
@@ -353,13 +439,18 @@
   }
 
   // All audio is synthesized locally, and only follows a Christmas Day gift tap.
-  function christmasChime(delay) {
+  function prepareChime() {
     const today=new Date(), Sound=window.AudioContext||window.webkitAudioContext;
     if (!Sound || today.getMonth()!==11 || today.getDate()!==25) return;
     try {
       if (!chime) chime=new Sound();
       if (chime.state==='suspended') chime.resume().catch(()=>{});
-      const start=chime.currentTime+delay+(paused?.02:1.81);
+    } catch (_) { /* Sound is optional. */ }
+  }
+  function christmasChime() {
+    if (!chime) return;
+    try {
+      const start=chime.currentTime+(paused?.02:1.81);
       const notes=[523.25,783.99,987.77,1174.66,1046.50,783.99,659.25,1046.50];
       notes.forEach((hz,i)=>{
         const startAt=start+.245*i;
@@ -382,7 +473,7 @@
     winter.sinceLight=paused?100:0;
     if (paused) winter.charge=winter.lit?1.22:0;
     emblem.setAttribute('aria-pressed',String(winter.lit));
-    if (winter.lit && !['walk','snow','gift'].includes(state.mode)) begin('salute');
+    if (winter.lit && !queued && !['walk','snow','gift','heart'].includes(state.mode)) command('salute');
     renderStill();
   }
   function wake(kind,gesture) {
@@ -390,17 +481,14 @@
     state.touchAge=0;
     state.touch=swipeSide(gesture)||gesture==='walk'?'':kind;
     if (kind==='gifts') {
-      if(state.mode!=='gift' && !(state.gait && state.gait.arrival==='gift')) {
-        christmasChime(walkTo(0,'gift'));
-      } else if (paused) rest();
-    } else if (gesture==='walk') {
-      wander();
+      prepareChime();
+      command('gift');
     } else {
       let action=gesture;
       if (!action && state.mode==='nap') action='salute';
       if (!action && state.frost>.4 && state.mode!=='snow') action='snow';
       if (!action) action=taps[tapIndex++ % taps.length];
-      begin(action);
+      command(action);
     }
     renderStill();
   }
