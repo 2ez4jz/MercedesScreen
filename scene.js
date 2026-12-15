@@ -18,7 +18,8 @@
   let request = 0, last = 0, due = 0, frameMs = 1000/24;
   let lag = 0;
   const state = {
-    time:0, dt:0, level:.11, frost:0, mode:'rest', poseTime:0, touch:'', touchAge:60
+    time:0, dt:0, level:.11, frost:0, mode:'rest', poseTime:0, touch:'', touchAge:60,
+    offset:0, gait:null
   };
   const winter = window.SilverArt && window.SilverArt.winter;
 
@@ -47,8 +48,8 @@
     if (w) el.style.width = w+'px';
     if (h) el.style.height = h+'px';
   }
-  // Keep the gift / figure boundary between the ribbon and the left cuff,
-  // even when enlarging their invisible hit areas on a small head unit.
+  // The gift stays put. The guard's hit area follows him, including when
+  // he passes behind the boxes, which are in front of him in the DOM.
   function placeFigure(offset) {
     if (offset===lastOffset) return;
     lastOffset=offset;
@@ -56,12 +57,13 @@
     const tap=min(62,h*.145,w*.16);
     const boundary=px-max(tap*.34,70*k);
     const boxWidth=max(tap,boundary-px+379*k);
-    const guardWidth=max(tap,px-boundary+(153+max(0,offset))*k);
+    const guardWidth=max(tap,220*k);
+    const center=px+offset*k;
     const ground=min(h-h*.045,py+max(tap*.12,32*k));
     const boxHeight=max(tap,ground-py+262*k);
     const guardHeight=max(tap,ground-py+498*k);
     setBox(gifts,boundary-boxWidth/2,ground-boxHeight/2,boxWidth,boxHeight);
-    setBox(soldier,boundary+guardWidth/2,ground-guardHeight/2,guardWidth,guardHeight);
+    setBox(soldier,center,ground-guardHeight/2,guardWidth,guardHeight);
   }
 
   // Use the browser's content rectangle, not the physical panel resolution.
@@ -138,7 +140,7 @@
   let weatherStart=0, weatherEnd=12, weatherFrom=.11, weatherTo=between(.34,.47);
   let windFrom=.42, windTo=between(.6,.91);
   let swingSpeed=0, initialGaze=0;
-  let nextIdle=between(62,112), nextShake=between(26,37);
+  let nextIdle=between(7,11), nextShake=between(32,54);
   const swipeSide=mode=>mode==='left'?-1:mode==='right'?1:0;
   function crosswind(dt) {
     const side=swipeSide(state.mode);
@@ -183,10 +185,11 @@
     crosswind(dt);
     winter.snow=max(0,min(1,winter.snow+dt*(state.level*.068-.005)));
     state.frost=max(0,min(.88,state.frost+dt*(state.level*.076-.003)));
-    if (state.mode==='rest' && state.frost>.44 && t>nextShake && state.level>.1) {
+    if (state.mode!=='rest' || pendingTap || (origin && origin.toy)) return;
+    if (state.frost>.44 && t>nextShake && state.level>.1) {
       begin('snow');
-    } else if (t>nextIdle && state.mode==='rest') {
-      begin(random()<.55?'peek':'march');
+    } else if (t>nextIdle) {
+      wander();
     }
   }
 
@@ -201,17 +204,66 @@
     left:[0,2.05,.72],
     right:[0,2.05,.72],
     toss:[0,3.2,1.21],
-    heart:[0,4.65,2.41]
+    heart:[0,4.65,2.41],
+    nap:[0,6.45,3.4],
+    watch:[0,4.9,2.4]
   };
   const taps=['wave','salute','march','peek'];
   let actionStarted=0, startFrost=0, tapIndex=0;
+  let lastBreak='', visits=0, pendingTap=0;
+  function walkTo(destination,arrival) {
+    const travel=destination-state.offset;
+    if (paused || abs(travel)<12) {
+      state.offset=destination;
+      begin(arrival);
+      return 0;
+    }
+    // The first and final steps cover half a stride each.
+    const count=max(2,Math.round(abs(travel)/70)+1);
+    const pace=between(.32,.39);
+    const duration=.56+count*pace;
+    state.gait={from:state.offset,to:destination,count,pace,duration,arrival,
+      stride:travel/(count-1),direction:Math.sign(travel)};
+    state.mode='walk';
+    state.poseTime=0;
+    winter.gaze=0;
+    actionStarted=state.time;
+    return duration;
+  }
+  function wander() {
+    if (paused) { begin('watch');return; }
+    const x=state.offset;
+    let to;
+    if (abs(x)<160) to=random()<.4?-between(548,647):between(322,651);
+    else if (x>0 && x<420 && random()<.45) to=between(591,660);
+    else to=0;
+    const choices=['watch','nap','peek'].filter(a=>a!==lastBreak);
+    const arrival=visits++===0?'watch':lastBreak==='watch'?'nap':choices[Math.floor(random()*choices.length)];
+    lastBreak=arrival;
+    walkTo(to,arrival);
+  }
+  function advanceWalk() {
+    const g=state.gait, t=state.time-actionStarted;
+    state.poseTime=t;
+    if (t>=g.duration) {
+      state.offset=g.to;
+      begin(g.arrival);
+      return;
+    }
+    const steps=max(0,min(g.count,(t-.28)/g.pace));
+    // Ease only at departure and arrival. The centre of mass keeps
+    // travelling through each intermediate footfall.
+    const left=g.count-steps;
+    const progress=steps<1?steps*steps*.5:left<1?g.count-1-left*left*.5:steps-.5;
+    state.offset=g.from+g.stride*progress;
+  }
   function begin(mode) {
     clearTimeout(sunset);
+    state.gait=null;
     initialGaze=winter.gaze;
     const side=swipeSide(mode);
     if (!side || paused) winter.gaze=side;
     state.mode=mode;
-    nextIdle=state.time+between(83,162);
     actionStarted=state.time;
     startFrost=state.frost;
     if (mode==='snow') nextShake=state.time+between(86,165);
@@ -223,6 +275,10 @@
   }
   function rest() {
     state.mode='rest';
+    state.gait=null;
+    nextIdle=state.time+between(9,19);
+    // Let him settle after a visitor wakes him, even when snow is due.
+    nextShake=max(nextShake,state.time+4);
     winter.gaze=0;
     state.poseTime=0;
     state.touchAge=60;
@@ -234,6 +290,7 @@
     winter.sinceLight+=dt;
     winter.charge=winter.lit?min(1.22,winter.charge+dt*.49):max(0,winter.charge-dt*1.13);
     atmosphere(dt);
+    if (state.mode==='walk') { advanceWalk();return; }
     if (state.mode!=='rest') {
       const clip=clips[state.mode];
       state.poseTime=clip[0]+(state.time-actionStarted)*(state.mode==='gift'?1.14:1);
@@ -296,13 +353,13 @@
   }
 
   // All audio is synthesized locally, and only follows a Christmas Day gift tap.
-  function christmasChime() {
+  function christmasChime(delay) {
     const today=new Date(), Sound=window.AudioContext||window.webkitAudioContext;
     if (!Sound || today.getMonth()!==11 || today.getDate()!==25) return;
     try {
       if (!chime) chime=new Sound();
       if (chime.state==='suspended') chime.resume().catch(()=>{});
-      const start=chime.currentTime+(paused?.02:1.81);
+      const start=chime.currentTime+delay+(paused?.02:1.81);
       const notes=[523.25,783.99,987.77,1174.66,1046.50,783.99,659.25,1046.50];
       notes.forEach((hz,i)=>{
         const startAt=start+.245*i;
@@ -320,23 +377,27 @@
   }
   function lights() {
     if (!winter) return;
+    cancelTap();
     winter.lit=!winter.lit;
     winter.sinceLight=paused?100:0;
     if (paused) winter.charge=winter.lit?1.22:0;
     emblem.setAttribute('aria-pressed',String(winter.lit));
-    if (winter.lit && !['snow','gift'].includes(state.mode)) begin('salute');
+    if (winter.lit && !['walk','snow','gift'].includes(state.mode)) begin('salute');
     renderStill();
   }
   function wake(kind,gesture) {
+    cancelTap();
     state.touchAge=0;
-    state.touch=swipeSide(gesture)?'':kind;
+    state.touch=swipeSide(gesture)||gesture==='walk'?'':kind;
     if (kind==='gifts') {
-      if(state.mode!=='gift') {
-        begin('gift');
-        christmasChime();
+      if(state.mode!=='gift' && !(state.gait && state.gait.arrival==='gift')) {
+        christmasChime(walkTo(0,'gift'));
       } else if (paused) rest();
+    } else if (gesture==='walk') {
+      wander();
     } else {
       let action=gesture;
+      if (!action && state.mode==='nap') action='salute';
       if (!action && state.frost>.4 && state.mode!=='snow') action='snow';
       if (!action) action=taps[tapIndex++ % taps.length];
       begin(action);
@@ -349,9 +410,17 @@
     updateClock();
   });
   emblem.addEventListener('click', lights);
+  function cancelTap() {
+    clearTimeout(pendingTap);
+    pendingTap=0;
+  }
   soldier.addEventListener('click', e=>{
     // The browser may send a synthetic click after a swipe or hold.
-    if (!toyGesture || e.detail===0) wake('soldier');
+    if (!toyGesture || e.detail===0) {
+      if (pendingTap) wake('soldier','walk');
+      else if (e.detail===0) wake('soldier');
+      else pendingTap=setTimeout(()=>wake('soldier'),300);
+    }
     toyGesture=false;
   });
   gifts.addEventListener('click', ()=>wake('gifts'));
@@ -372,7 +441,8 @@
   // Recognize gestures at their starting point, even if the finger crosses
   // the presents or leaves the moving figure. Empty space keeps fullscreen.
   let hold, origin, toyGesture=false;
-  const directions={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'toss',ArrowDown:'snow'};
+  const directions={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'toss',ArrowDown:'snow',
+    h:'heart',H:'heart',w:'walk',W:'walk'};
   function release() {
     clearTimeout(hold);
     origin=null;
@@ -432,9 +502,9 @@
   window.addEventListener('keydown',e=>{
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
     scene.classList.remove('quiet');
-    if (e.target===soldier && (directions[e.key] || e.key.toLowerCase()==='h')) {
+    if (e.target===soldier && directions[e.key]) {
       e.preventDefault();
-      wake('soldier',directions[e.key] || 'heart');
+      wake('soldier',directions[e.key]);
       return;
     }
     if (e.key==='f' || e.key==='F') fullscreen();
@@ -458,6 +528,7 @@
   document.addEventListener('fullscreenchange',fitWindow);
   document.addEventListener('webkitfullscreenchange',fitWindow);
   document.addEventListener('visibilitychange',()=>{
+    cancelTap();
     release();
     updateClock();
     if (!document.hidden) fitWindow();
