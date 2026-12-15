@@ -137,7 +137,31 @@
   // A clear interval is always followed by some snow. There is no storm state.
   let weatherStart=0, weatherEnd=12, weatherFrom=.11, weatherTo=between(.34,.47);
   let windFrom=.42, windTo=between(.6,.91);
+  let swingSpeed=0, initialGaze=0;
   let nextIdle=between(62,112), nextShake=between(26,37);
+  const swipeSide=mode=>mode==='left'?-1:mode==='right'?1:0;
+  function crosswind(dt) {
+    const side=swipeSide(state.mode);
+    if (!side && abs(winter.gust)+abs(winter.swing)+abs(swingSpeed)<.001) {
+      winter.gust=winter.swing=swingSpeed=0;
+      return;
+    }
+    const elapsed=state.time-actionStarted;
+    if (side) {
+      const turn=smooth(min(1,elapsed/.36));
+      const relax=smooth(min(1,max(0,(elapsed-1.05)/.92)));
+      winter.gaze=(initialGaze+(side-initialGaze)*turn)*(1-relax);
+    }
+    // Let a new swipe redirect the existing breeze. The crystals trail
+    // the snow, then swing freely until their motion dies away.
+    const target=side*(1-smooth(min(1,max(0,(elapsed-.32)/.78))));
+    winter.gust+=(target-winter.gust)*(1-Math.exp(-dt*7));
+    for (let left=dt;left>0;left-=1/60) {
+      const h=min(left,1/60);
+      swingSpeed+=(48*(winter.gust-winter.swing)-5.8*swingSpeed)*h;
+      winter.swing+=swingSpeed*h;
+    }
+  }
   function changeWeather(t) {
     const roll=random();
     weatherStart=t;
@@ -156,6 +180,7 @@
     const transition=smooth(min(1,(t-weatherStart)/min(12,weatherEnd-weatherStart)));
     state.level=weatherFrom+(weatherTo-weatherFrom)*transition;
     winter.wind=windFrom+(windTo-windFrom)*transition;
+    crosswind(dt);
     winter.snow=max(0,min(1,winter.snow+dt*(state.level*.068-.005)));
     state.frost=max(0,min(.88,state.frost+dt*(state.level*.076-.003)));
     if (state.mode==='rest' && state.frost>.44 && t>nextShake && state.level>.1) {
@@ -173,8 +198,8 @@
     snow:[9.66,16.96,11.4],
     gift:[17.34,25.25,21],
     wave:[0,2.45,1.19],
-    left:[0,3,1.38],
-    right:[0,3,1.38],
+    left:[0,2.05,.72],
+    right:[0,2.05,.72],
     toss:[0,3.2,1.21],
     heart:[0,4.65,2.41]
   };
@@ -182,6 +207,9 @@
   let actionStarted=0, startFrost=0, tapIndex=0;
   function begin(mode) {
     clearTimeout(sunset);
+    initialGaze=winter.gaze;
+    const side=swipeSide(mode);
+    if (!side || paused) winter.gaze=side;
     state.mode=mode;
     nextIdle=state.time+between(83,162);
     actionStarted=state.time;
@@ -195,6 +223,7 @@
   }
   function rest() {
     state.mode='rest';
+    winter.gaze=0;
     state.poseTime=0;
     state.touchAge=60;
   }
@@ -258,6 +287,7 @@
     paused=value;
     clearTimeout(sunset);
     if (paused) {
+      winter.gust=winter.swing=swingSpeed=0;
       winter.charge=winter.lit?1.22:0;
       winter.sinceLight=100;
       rest();
@@ -299,7 +329,7 @@
   }
   function wake(kind,gesture) {
     state.touchAge=0;
-    state.touch=kind;
+    state.touch=swipeSide(gesture)?'':kind;
     if (kind==='gifts') {
       if(state.mode!=='gift') {
         begin('gift');

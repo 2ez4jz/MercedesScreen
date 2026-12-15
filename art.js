@@ -1,7 +1,7 @@
 /* Silver Christmas • artwork and articulated animation */
 window.SilverArt = (function () {
 'use strict';
-const winter={wind:.52,snow:0,charge:0,sinceLight:100,lit:false};
+const winter={wind:.52,gust:0,swing:0,gaze:0,snow:0,charge:0,sinceLight:100,lit:false};
 function roundedBox(g,x,y,w,h,r) {
  if (g.roundRect) {g.roundRect(x,y,w,h,r);return;}
  r=Math.min(w/2,h/2,r);
@@ -82,7 +82,8 @@ function assembleTree(art){
      g.save();g.translate(ox,oy);g.rotate(a);g.translate(-ox,-oy);g.drawImage(img,x0,y0);
      let j=0;
      for(let [x,y,end,w] of pendants){
-       let sway=-.034*breeze(t-.21-.09*i)+.011*sin(rhythm(t)*14+i*1.7+j*.95)-a;
+       const drift=winter.swing*ease(435,960,y)*(.086+.00048*(end-y));
+       let sway=-.034*breeze(t-.21-.09*i)+.011*sin(rhythm(t)*14+i*1.7+j*.95)-a-drift;
        g.save();g.translate(x,y);g.rotate(sway);
        g.drawImage(art,x-w,y-196,w*2,end-y+4,-w,0,w*2,end-y+4);
        let shine=pow(.5+.5*cos(rhythm(t)*(6+i%4)+i*1.7+j*4),12)*light(end,t);
@@ -238,7 +239,6 @@ function assembleFigure(texture) {
  function draw(time, action, frost, gestureTime) {
    const t=action==="snow"?min(time,15.7):time;
    const u=gestureTime;
-   const side=action==='left'?-1:action==='right'?1:0;
    const wave=action==='wave'?win(0,.48,1.89,2.39,u):0;
    const cup=action==='heart'?win(0,.43,.69,1.08,u):0;
    const send=action==='heart'?win(.69,1.16,2.87,3.65,u):0;
@@ -250,20 +250,15 @@ function assembleFigure(texture) {
    const shiver=sin((t-12.28)*20)*win(12.15,12.45,12.9,13.13,t);
    const shake=sin((t-12.34)*13.4)*win(12.24,12.5,13.06,13.2,t);
    let x=0,bob=0,step=0,upA=0,upB=0;
-   function walk(start,end,n,dist,sign=1,clock=time){
-     let s=clamp((clock-start)/(end-start))*n;
+   function walk(start,end,n,dist,sign=1){
+     let s=clamp((time-start)/(end-start))*n;
      let f=s-Math.floor(s),l=sin(f*pi),p=sin(s*pi);
      x+=dist*(Math.floor(s)+smooth(f))/n;
      step+=sign*p;bob-=6*l*l;
      upA+=max(0,p)*21;upB+=max(0,-p)*21
    }
    walk(5.7,6.91,4,0);
-   if (side) {
-     // Stop at the ribbon on the left. There is more room on the right.
-     const distance=side<0?-61:155,steps=side<0?2:4;
-     walk(.1,1.13,steps,distance,side,u);
-     walk(1.86,2.92,steps,-distance,-side,u);
-   } else if (action === 'snow') {
+   if (action === 'snow') {
      walk(13.28,14.4,2,126);
      walk(15.7,16.9,2,-126,-1);
    } else if (action === 'gift') {
@@ -278,11 +273,10 @@ function assembleFigure(texture) {
    let tilt=shake*9+7*peek-11*glance-7*inspect+8*fix-7*shine;
    let cap=frost, snowCoat=frost*.88;
    let drop=flinch*15+5*shiver+38*bend;
-   const turn=side*win(0,.25,1.28,1.56,u)-side*win(1.57,1.87,2.73,3,u);
-   yaw+=turn*.63+.18*wave;
-   tilt+=turn*8+wave*(6+3*sin(8*u))-6*send-4*toss;
-   lean+=turn*3-5*wave;
-   drop+=scoop*24+cup*9+side*side*12*win(1.14,1.34,1.43,1.72,u);
+   yaw+=.18*wave;
+   tilt+=winter.gaze*4.6+wave*(6+3*sin(8*u))-6*send-4*toss;
+   lean-=5*wave;
+   drop+=scoop*24+cup*9;
    ellipse(g,335+x,798,79,10,'rgba(0,0,0,.68)');
    base();
    g.save();g.translate(x,bob+9+8*ease(16,78,abs(x)));g.translate(335,617);g.scale(1-abs(yaw)*.18,1);g.translate(-335,-617);
@@ -290,8 +284,11 @@ function assembleFigure(texture) {
    g.translate(335,621);g.rotate(lean*rad);g.scale(1,1-drop/200);g.translate(-335,-621);
    const shift=yaw*27;
    g.save();g.translate(shift*.2,0);coat();g.restore();
-   g.save();g.translate(335,490+flinch*9-glance*6-shine*7);g.rotate(tilt*rad);
+   // Only the neck and face turn with the breeze. Both boots stay planted.
+   g.save();g.translate(335+4*winter.gaze,490+flinch*9-glance*6-shine*7);g.rotate(tilt*rad);
+   g.scale(1-.065*abs(winter.gaze),1);
    g.translate(-335,-490);head();
+   yaw+=.65*winter.gaze;
    g.save();
    g.beginPath();g.moveTo(298,435);g.lineTo(371,435);g.quadraticCurveTo(386,482,362,492);g.lineTo(309,492);g.quadraticCurveTo(288,481,298,435);g.clip();
    g.fillStyle=grad(g,294,0,378,0,['#a18977','#eed0b9','#e8d0bc','#e7cbb4','#dfbfaa','#816555']);g.fillRect(291,434,90,60);
@@ -476,6 +473,7 @@ function makeSnow() {
     };
   });
   return function snowfall(g,time,dt,width,height,level,clock,front) {
+    level=max(level,.145*abs(winter.gust));
     if (level < .001) return;
     g.save();
     g.globalCompositeOperation = 'lighter';
@@ -491,6 +489,9 @@ function makeSnow() {
         flake.x=Math.random();
       }
       if (flake.weight>density+.075) continue;
+      // Advect each flake so it keeps its new position after the gust.
+      const travel=winter.gust*dt*min(1,height/width)*(.075+.22*d)*ease(.12,.68,flake.y);
+      flake.x=(flake.x+travel+1)%1;
       const wobble=sin(flake.wave+time*flake.speed);
       let x=flake.x+.012*wobble+d*.031*gust;
       x=(x+1)%1*width;
