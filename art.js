@@ -1,7 +1,7 @@
 /* Silver Christmas • artwork and articulated animation */
 window.SilverArt = (function () {
 'use strict';
-const winter={wind:.52,snow:0,charge:0,sinceLight:100,lit:true};
+const winter={wind:.52,snow:0,charge:0,sinceLight:100,lit:false};
 function roundedBox(g,x,y,w,h,r) {
  if (g.roundRect) {g.roundRect(x,y,w,h,r);return;}
  r=Math.min(w/2,h/2,r);
@@ -235,23 +235,35 @@ function assembleFigure(texture) {
     }
     g.globalAlpha=1;
  }
- function draw(time, action, frost) {
+ function draw(time, action, frost, gestureTime) {
    const t=action==="snow"?min(time,15.7):time;
+   const u=gestureTime;
+   const side=action==='left'?-1:action==='right'?1:0;
+   const wave=action==='wave'?win(0,.48,1.89,2.39,u):0;
+   const cup=action==='heart'?win(0,.43,.69,1.08,u):0;
+   const send=action==='heart'?win(.69,1.16,2.87,3.65,u):0;
+   const scoop=action==='toss'?win(0,.24,.28,.55,u):0;
+   const toss=action==='toss'?win(.24,.59,.92,1.46,u):0;
    g.clearRect(-150,0,980,880);
    const salute=win(1.46,1.98,3.15,3.86,t),impact=t-tHit;
    const flinch=gauss((impact-.12)/.16), glance=win(10.89,11.3,11.92,12.33,t);
    const shiver=sin((t-12.28)*20)*win(12.15,12.45,12.9,13.13,t);
    const shake=sin((t-12.34)*13.4)*win(12.24,12.5,13.06,13.2,t);
    let x=0,bob=0,step=0,upA=0,upB=0;
-   function walk(start,end,n,dist,sign=1){
-     let s=clamp((time-start)/(end-start))*n;
+   function walk(start,end,n,dist,sign=1,clock=time){
+     let s=clamp((clock-start)/(end-start))*n;
      let f=s-Math.floor(s),l=sin(f*pi),p=sin(s*pi);
      x+=dist*(Math.floor(s)+smooth(f))/n;
      step+=sign*p;bob-=6*l*l;
      upA+=max(0,p)*21;upB+=max(0,-p)*21
    }
    walk(5.7,6.91,4,0);
-   if (action === 'snow') {
+   if (side) {
+     // Stop at the ribbon on the left. There is more room on the right.
+     const distance=side<0?-61:155,steps=side<0?2:4;
+     walk(.1,1.13,steps,distance,side,u);
+     walk(1.86,2.92,steps,-distance,-side,u);
+   } else if (action === 'snow') {
      walk(13.28,14.4,2,126);
      walk(15.7,16.9,2,-126,-1);
    } else if (action === 'gift') {
@@ -266,6 +278,11 @@ function assembleFigure(texture) {
    let tilt=shake*9+7*peek-11*glance-7*inspect+8*fix-7*shine;
    let cap=frost, snowCoat=frost*.88;
    let drop=flinch*15+5*shiver+38*bend;
+   const turn=side*win(0,.25,1.28,1.56,u)-side*win(1.57,1.87,2.73,3,u);
+   yaw+=turn*.63+.18*wave;
+   tilt+=turn*8+wave*(6+3*sin(8*u))-6*send-4*toss;
+   lean+=turn*3-5*wave;
+   drop+=scoop*24+cup*9+side*side*12*win(1.14,1.34,1.43,1.72,u);
    ellipse(g,335+x,798,79,10,'rgba(0,0,0,.68)');
    base();
    g.save();g.translate(x,bob+9+8*ease(16,78,abs(x)));g.translate(335,617);g.scale(1-abs(yaw)*.18,1);g.translate(-335,-617);
@@ -282,10 +299,14 @@ function assembleFigure(texture) {
    g.save();g.translate(yaw*10+shake*2+peek*2,flinch*1-(glance+shine)*2);moustache();g.restore();
    mound(333,334,44,20,cap,6);mound(334,423,39,6,.85*cap,3);
    g.restore();
-   const left=()=>arm(-1,123*armLift+7*fix+step*10+flinch*23+14*glance+7*shiver+11*bend,99*armLift+16*fix+6*step+12*glance+12*bend,snowCoat*(1-armLift));
+   // Fold the hands together at the chest, then sweep the wrists upward.
+   const spread=20*cup+88*send+112*toss+15*scoop;
+   const elbow=-111*cup+29*send+25*toss-37*scoop;
+   const left=()=>arm(-1,123*armLift+7*fix+step*10+flinch*23+14*glance+7*shiver+11*bend+spread,99*armLift+16*fix+6*step+12*glance+12*bend+elbow,snowCoat*(1-armLift));
    const armMatrix=g.getTransform ? g.getTransform() : null;
    left();
-   arm(1,step*10-flinch*21-12*glance-9*shiver-7*bend,5*step-10*glance,snowCoat);
+   arm(1,step*10-flinch*21-12*glance-9*shiver-7*bend-spread-79*wave,
+       5*step-10*glance-elbow-(84+30*sin(11*u))*wave,snowCoat);
    g.restore();
    poof(t-10.58,335,350,35);poof(t-12.45,343,342,47,.25);
    poof(t-12.63,278,515,10,-.9);poof(t-12.69,392,516,10,.9);
@@ -372,6 +393,76 @@ function makeEffects(){
  }
 }
 
+function makeGestures() {
+  const rand=generator(2543);
+  const gold=glint('255,169,72',0);
+  const shade=make(128,128,g=>{
+    const fade=g.createRadialGradient(64,64,0,64,64,64);
+    fade.addColorStop(0,'#070403');
+    fade.addColorStop(.5,'rgba(7,4,3,.86)');
+    fade.addColorStop(1,'rgba(7,4,3,0)');
+    g.fillStyle=fade;
+    g.fillRect(0,0,128,128);
+  });
+  const spray=Array.from({length:78},(_,i)=>({
+    side:i%2?1:-1, delay:rand()*.18, vx:rand()*310-165,
+    vy:380+rand()*440, size:4+rand()*10, phase:rand()*tau
+  }));
+  // Two trails from the nutcracker's palms meet above his hat. Each
+  // point follows a fixed trajectory, including during a paused frame.
+  const sparks=Array.from({length:128},(_,i)=>{
+    const side=i%2?1:-1, a=pi*(i>>1)/64;
+    return {side,x:side*148*pow(sin(a),3),
+      y:-9*(13*cos(a)-5*cos(2*a)-2*cos(3*a)-cos(4*a)),
+      delay:rand()*.31,phase:rand()*tau,r:5+8*rand(),
+      vx:rand()*185-92,vy:20+rand()*160};
+  });
+  function heart(g,t) {
+    const gather=win(.16,.54,.7,1.02,t);
+    mark(g,warm,335,560,207,.89*gather);
+    mark(g,hot,335,560,118,.98*gather);
+    const beat=1+.087*gauss((t-2.26)/.13)+.048*gauss((t-2.6)/.129);
+    const rise=112-23*ease(1.22,3.53,t);
+    const hold=win(1.26,2.04,3.19,3.86,t);
+    g.globalCompositeOperation='source-over';
+    mark(g,shade,335,rise,668,(.44+.33*light(1110))*hold,605);
+    g.globalCompositeOperation='lighter';
+    mark(g,warm,335,rise,470,.38*hold,355);
+    for (let i=0;i<sparks.length;i++) {
+      const s=sparks[i], life=t-.57-s.delay;
+      if (life<=0) continue;
+      const v=ease(0,1.15,life), drift=max(0,t-3.11-s.delay);
+      const alpha=ease(0,.13,life)*(1-ease(.04,1.08,drift));
+      const x=335+s.x*v*beat+s.side*135*sin(pi*v)+drift*s.vx;
+      const y=558+(rise+s.y*beat-558)*v-drift*s.vy+drift*drift*105;
+      const glow=.73+.27*cos(s.phase+t*6);
+      mark(g,gold,x,y,s.r*3.75,alpha*.54*glow);
+      mark(g,pearl,x,y,s.r*1.41,alpha*glow);
+      if (i%11===0) mark(g,hot,x,y,61,alpha*glow*glow*.93);
+    }
+  }
+  function snowToss(g,t) {
+    for (const s of spray) {
+      const dt=t-.46-s.delay;
+      if (dt<0) continue;
+      const x=335+s.side*(142+s.vx*dt)+dt*18*winter.wind;
+      const y=466-s.vy*dt+362*dt*dt;
+      const opacity=win(0,.09,1.45,2.46,dt)*ease(789,627,y);
+      if (opacity<=0) continue;
+      mark(g,crystal,x,y,s.size*1.65,opacity*(.72+.25*sin(s.phase+7*t)));
+      if (s.size>12) mark(g,star,x,y,36,.79*opacity);
+    }
+  }
+  return (g,mode,t)=>{
+    if (mode!=='heart' && mode!=='toss') return;
+    g.save();
+    g.globalCompositeOperation='lighter';
+    if (mode==='heart') heart(g,t);
+    else snowToss(g,t);
+    g.restore();
+  };
+}
+
 // Warm and cool flecks at different depths. The same crosswind moves the
 // bough tips and their pendants, with a short lag for the hanging crystals.
 function makeSnow() {
@@ -419,6 +510,7 @@ function create(tree,figure) {
   const paintTree=assembleTree(tree);
   const pose=assembleFigure(figure);
   const effects=makeEffects();
+  const gestures=makeGestures();
   const snow=makeSnow();
   const reflection=make(780,150), mirror=reflection.getContext('2d');
   const glass=grad(mirror,0,0,0,150,['#000b','#0005','#0002','#0000']);
@@ -441,9 +533,13 @@ function create(tree,figure) {
     snow(g,time,dt,w,h,state.level,clock,false);
     // Keep the figure's shoulders, coat, arms, boots and hat on their own
     // joints. Idle poses are cached to keep the cost low on small screens.
+    // The new gestures each have a local clock. Keep them out of the
+    // original shared timeline so they never trigger unrelated cues.
+    const local=mode==='heart'||mode==='wave'||mode==='toss'||mode==='left'||mode==='right';
+    const cue=local?0:poseTime;
     const key=mode==='rest'?Math.round(frost*60):null;
     if(key===null||lastPose!==key) {
-      actor=pose(poseTime,mode,frost);
+      actor=pose(cue,mode,frost,local?poseTime:0);
       lastPose=key;
       mirror.clearRect(0,0,780,150);
       mirror.save();
@@ -467,9 +563,10 @@ function create(tree,figure) {
     g.restore();
     ellipse(g,161,797,201,9,'rgba(0,0,0,.43)');
     ellipse(g,335,805,85,10,'rgba(0,0,0,.62)');
-    effects(g,poseTime,false);
+    effects(g,cue,false);
     g.drawImage(actor,-150,0);
-    effects(g,poseTime,true);
+    effects(g,cue,true);
+    if (local) gestures(g,mode,poseTime);
     if(state.touchAge<.6) {
       g.globalCompositeOperation='lighter';
       const shine=1-ease(.04,.59,state.touchAge);

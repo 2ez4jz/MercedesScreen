@@ -32,6 +32,8 @@ main {
 }
 #fir {
   position: absolute;
+  /* Match the unlit tree while the animated canvas is loading. */
+  opacity: .59;
   bottom: 3%;
   left: 50%;
   transform: translateX(-50%);
@@ -58,6 +60,7 @@ button {
 button:focus { outline: none; }
 button:focus-visible { outline: 1px solid #d9e3eb; outline-offset: 2px; }
 #emblem { border-radius: 50%; }
+#soldier { touch-action: none; }
 .fitted #fir {
   -webkit-clip-path: inset(11.59% 0 0 0);
   clip-path: inset(11.59% 0 0 0);

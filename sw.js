@@ -1,9 +1,9 @@
 // Cache a complete, versioned set so that an old document never loads new artwork by accident.
 const root = self.registration.scope;
 const prefix = 'silver-christmas@' + root;
-const version = prefix + 'cle2';
+const version = prefix + 'cle3';
 const files = [
-  './', 'night.css?cle=2', 'scene.js?cle=2', 'art.js?cle=2',
+  './', 'night.css?cle=3', 'scene.js?cle=3', 'art.js?cle=3',
   'assets/fir.webp', 'assets/figure.webp', 'assets/star.svg',
   'assets/numerals.woff', 'assets/calendar.woff'
 ].map(file => new URL(file, root).href);

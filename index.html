@@ -13,9 +13,9 @@
   <link rel="preload" href="assets/fir.webp" as="image">
   <link rel="preload" href="assets/figure.webp" as="image">
   <link rel="preload" href="assets/numerals.woff" as="font" type="font/woff" crossorigin>
-  <link rel="stylesheet" href="night.css?cle=2">
-  <script src="art.js?cle=2" defer></script>
-  <script src="scene.js?cle=2" defer></script>
+  <link rel="stylesheet" href="night.css?cle=3">
+  <script src="art.js?cle=3" defer></script>
+  <script src="scene.js?cle=3" defer></script>
 </head>
 <body>
   <main id="night" aria-label="Silver Christmas" aria-describedby="guide">
@@ -26,10 +26,11 @@
     <button id="clock" aria-label="Show clock" aria-pressed="true">
       <time id="local"><span id="digits"></span><span id="day"></span></time>
     </button>
-    <button id="emblem" aria-label="Tree lights" aria-pressed="true">
+    <button id="emblem" aria-label="Tree lights" aria-pressed="false">
       <img id="badge" src="assets/star.svg" alt="" draggable="false">
     </button>
-    <button id="soldier" aria-label="Wake the nutcracker"></button>
+    <button id="soldier" aria-label="Wake the nutcracker" aria-describedby="toy-guide"></button>
+    <p id="toy-guide" hidden>Tap to play. Swipe sideways to march, up to toss snow, or down for a snowfall. Hold for a heart. With a keyboard, use the arrow keys or H.</p>
     <button id="gifts" aria-label="Open the present"></button>
     <div id="notice" role="status"></div>
     <noscript>Enable JavaScript for the clock and animations.</noscript>

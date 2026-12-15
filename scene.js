@@ -171,9 +171,15 @@
     march:[4.9,7.47,5.94],
     peek:[7.62,8.85,8.13],
     snow:[9.66,16.96,11.4],
-    gift:[17.34,25.25,21]
+    gift:[17.34,25.25,21],
+    wave:[0,2.45,1.19],
+    left:[0,3,1.38],
+    right:[0,3,1.38],
+    toss:[0,3.2,1.21],
+    heart:[0,4.65,2.41]
   };
-  let opening=true, actionStarted=0, startFrost=0, previousToy='salute';
+  const taps=['wave','salute','march','peek'];
+  let actionStarted=0, startFrost=0, tapIndex=0;
   function begin(mode) {
     clearTimeout(sunset);
     state.mode=mode;
@@ -197,14 +203,7 @@
     state.dt=dt;
     state.touchAge+=dt;
     winter.sinceLight+=dt;
-    if (opening && state.time>=.87) {
-      opening=false;
-      winter.sinceLight=0;
-      if (state.mode==='rest') begin('salute');
-    }
-    if (!opening) {
-      winter.charge=winter.lit?min(1.22,winter.charge+dt*.49):max(0,winter.charge-dt*1.13);
-    }
+    winter.charge=winter.lit?min(1.22,winter.charge+dt*.49):max(0,winter.charge-dt*1.13);
     atmosphere(dt);
     if (state.mode!=='rest') {
       const clip=clips[state.mode];
@@ -259,7 +258,6 @@
     paused=value;
     clearTimeout(sunset);
     if (paused) {
-      opening=false;
       winter.charge=winter.lit?1.22:0;
       winter.sinceLight=100;
       rest();
@@ -292,16 +290,14 @@
   }
   function lights() {
     if (!winter) return;
-    const stillDark=opening || (winter.charge<.07 && winter.lit && winter.sinceLight>.35);
-    opening=false;
-    winter.lit=stillDark || !winter.lit;
+    winter.lit=!winter.lit;
     winter.sinceLight=paused?100:0;
     if (paused) winter.charge=winter.lit?1.22:0;
     emblem.setAttribute('aria-pressed',String(winter.lit));
     if (winter.lit && !['snow','gift'].includes(state.mode)) begin('salute');
     renderStill();
   }
-  function wake(kind) {
+  function wake(kind,gesture) {
     state.touchAge=0;
     state.touch=kind;
     if (kind==='gifts') {
@@ -310,9 +306,9 @@
         christmasChime();
       } else if (paused) rest();
     } else {
-      const choices=['march','peek','salute'].filter(c=>c!==previousToy);
-      const action=state.frost>.4?'snow':choices[Math.floor(random()*choices.length)];
-      previousToy=action;
+      let action=gesture;
+      if (!action && state.frost>.4 && state.mode!=='snow') action='snow';
+      if (!action) action=taps[tapIndex++ % taps.length];
       begin(action);
     }
     renderStill();
@@ -323,7 +319,11 @@
     updateClock();
   });
   emblem.addEventListener('click', lights);
-  soldier.addEventListener('click', ()=>wake('soldier'));
+  soldier.addEventListener('click', e=>{
+    // The browser may send a synthetic click after a swipe or hold.
+    if (!toyGesture || e.detail===0) wake('soldier');
+    toyGesture=false;
+  });
   gifts.addEventListener('click', ()=>wake('gifts'));
 
   function fullscreen() {
@@ -339,32 +339,58 @@
     } catch (_) { unavailable(); }
   }
 
-  // The entire empty field is a long-press target. Moving or starting a
-  // second touch cancels it. No overlay competes with the clock or the fir.
-  let hold, origin;
+  // Recognize gestures at their starting point, even if the finger crosses
+  // the presents or leaves the moving figure. Empty space keeps fullscreen.
+  let hold, origin, toyGesture=false;
+  const directions={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'toss',ArrowDown:'snow'};
   function release() {
     clearTimeout(hold);
     origin=null;
   }
+  function performGesture(action) {
+    toyGesture=true;
+    release();
+    wake('soldier',action);
+  }
   function press(e) {
     release();
-    if (e.target!==scene || (e.touches && e.touches.length!==1) ||
+    const toy=e.target===soldier;
+    if ((!toy && e.target!==scene) || (e.touches && e.touches.length!==1) ||
         e.isPrimary===false || e.button>0) return;
     const p=e.touches?e.touches[0]:e;
-    origin={x:p.clientX,y:p.clientY,began:Date.now()};
+    origin={x:p.clientX,y:p.clientY,began:Date.now(),toy};
+    if (toy) {
+      toyGesture=false;
+      if (soldier.setPointerCapture && e.pointerId!=null) soldier.setPointerCapture(e.pointerId);
+      hold=setTimeout(()=>performGesture('heart'),620);
+      return;
+    }
     // Touch browsers only grant fullscreen activation on release.
     const touchPress=e.touches || e.pointerType==='touch' || e.pointerType==='pen';
     if (!touchPress) hold=setTimeout(()=>{ release();fullscreen(); },715);
   }
-  function finish() {
+  function finish(e) {
+    if (origin && origin.toy) {
+      moved(e);
+      release();
+      return;
+    }
     const held=origin && Date.now()-origin.began>=700;
     release();
     if (held) fullscreen();
   }
   function moved(e) {
     if (!origin) return;
-    const p=e.touches?e.touches[0]:e;
-    if (!p || abs(p.clientX-origin.x)+abs(p.clientY-origin.y)>17) release();
+    const p=e.changedTouches?e.changedTouches[0]:e;
+    if (!p) return release();
+    const dx=p.clientX-origin.x, dy=p.clientY-origin.y;
+    if (!origin.toy) {
+      if (abs(dx)+abs(dy)>17) release();
+      return;
+    }
+    if (max(abs(dx),abs(dy))<22) return;
+    if (abs(dx)>abs(dy)) performGesture(dx<0?'left':'right');
+    else performGesture(dy<0?'toss':'snow');
   }
   const pointer='PointerEvent' in window;
   const touch='ontouchstart' in window;
@@ -376,6 +402,11 @@
   window.addEventListener('keydown',e=>{
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
     scene.classList.remove('quiet');
+    if (e.target===soldier && (directions[e.key] || e.key.toLowerCase()==='h')) {
+      e.preventDefault();
+      wake('soldier',directions[e.key] || 'heart');
+      return;
+    }
     if (e.key==='f' || e.key==='F') fullscreen();
     if (e.code==='Space' && e.target.tagName!=='BUTTON') {
       e.preventDefault();
